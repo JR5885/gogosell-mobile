@@ -859,7 +859,7 @@ VW.checkout=({pi,of})=>{const p=PRODS[+pi],O=of?DB().offers.find(x=>x.id===of):n
   ${kv([['收件人','林小姐'],['手機','0912-***-678'],C.ship==='home'?['收件地址','台北市信義區松仁路 100 號（示範）']:['取貨門市',`<a class="lnk" data-a="ck|store">${C.store} ›</a>`]])}`+
   sec('付款方式')+`<div class="chips1">${['信用卡（綠界）','ATM 轉帳','超商代碼'].map(x=>chipBtn(C.pay===x,'ck|pay|'+x,x)).join('')}</div>`+
   sec('付款明細')+kv([['商品金額',money(price)],['運費',fee?money(fee):'免運'],af?['放心買鑑定',money(af)]:null,['實付金額',`<span class="amt">${money(tot)}</span>`]])+
-  (mode==='direct'?`<label class="ckl"><input type="checkbox" ${C.terms?'checked':''} data-a="ck|terms"> 我同意出貨與開箱錄影條款</label>${C.err?`<div class="err" style="margin:0 14px">${C.err}</div>`:''}`:'')+`<div style="height:70px"></div>`+
+  (true?`<label class="ckl"><input type="checkbox" ${C.terms?'checked':''} data-a="ck|terms"> 我同意出貨與開箱錄影條款</label>${C.err?`<div class="err" style="margin:0 14px">${C.err}</div>`:''}`:'')+`<div style="height:70px"></div>`+
   `<div class="abar"><div class="tot"><small>共 1 件</small><b>${money(tot)}</b></div><button class="mbtn" data-a="mkorder">建立訂單</button></div>`;};
 const PAYM=[['信用卡','即時授權'],['行動支付','Apple Pay／LINE Pay'],['ATM 轉帳','取得虛擬帳號，入帳後完成'],['超商代碼','取得繳費代碼，繳費後完成']];
 function payPendBox(o){const P=o.payPend;if(!P)return '';return `<div class="okbox" style="background:#FFFAEB;border-color:#FEDF89"><b style="color:#93370D">⏳ 等待${P.m.includes('ATM')?'轉帳':'繳費'}入帳（模擬金流）</b>${kv([[P.m.includes('ATM')?'虛擬帳號':'繳費代碼',`<span class="mono">${P.code}</span>`],['應付金額',money(o.total)],['繳費期限',md(P.dl)]])}<div>金流尚未串接：入帳結果由「模擬金流」回傳（沙盒左側，或下方測試按鈕）</div>${sim(`paygw|${o.id}|ok`,'模擬金流：入帳成功')}</div>`;}
@@ -1177,7 +1177,7 @@ function csMode(){const C=V.cs,a=csAdm();return a&&a.modeTs>C.modeTs?a.mode:C.mo
 function setMode(m){V.cs.mode=m;V.cs.modeTs=Date.now();}
 const csAgent=()=>{const a=csAdm();if(a&&a.agent&&a.modeTs>V.cs.modeTs-1){const c=CS_AGENT[V.cs.type]||CS_AGENT.gen;return [a.agent[0],a.agent[1],c[2]];}return V.cs.agent;};
 function csSync(){const C=V.cs;if(!C||!C.msgs.length)return;const A=busGet(BUS.app)||{};
-  A[C.id]={id:C.id,name:'kk',handle:'@janet1234',order:C.order,type:C.type,mode:C.mode,modeTs:C.modeTs,updated:Date.now(),msgs:C.msgs.map(({f,x,t,ts,who,auto,sim,cite})=>({f,x,t,ts,who,auto,sim,cite}))};
+  A[C.id]={id:C.id,name:'kk',handle:'@janet1234',order:C.order,pinfo:C.pinfo||null,type:C.type,mode:C.mode,modeTs:C.modeTs,updated:Date.now(),msgs:C.msgs.map(({f,x,t,ts,who,auto,sim,cite})=>({f,x,t,ts,who,auto,sim,cite}))};
   const ks=Object.keys(A).sort((a,b)=>A[b].updated-A[a].updated);ks.slice(6).forEach(k=>delete A[k]);busSet(BUS.app,A);}
 function csAllMsgs(){const C=V.cs,a=csAdm();return [...C.msgs,...(a?a.msgs.map(m=>m.f==='hu'?{f:'hu',x:esc(m.x),t:csNow.call(null,m.ts),ts:m.ts,who:m.who}:{f:'sys',x:esc(m.x),ts:m.ts}):[])].sort((x,y)=>(x.ts||0)-(y.ts||0));}
 function csOrders(){return mine().filter(o=>['待收貨','待出貨','退貨／退款','待付款','鑑定中'].includes(oTab(o))).slice(0,6).map(csO);}
@@ -1195,7 +1195,13 @@ function csTransfer(type){const C=V.cs;if(csMode()!=='ai')return;C.type=type;set
     if(adminOnline()){push({f:'sys',x:`正在為你接通 ${a[0]}，請稍候…`});csDraw();return;}
     C.sim=true;push({f:'sys',x:'（原型：後台沒有開著，以下為模擬真人回覆）'});
     csBot([{f:'hu',sim:true,who:a[0]+' '+a[1],x:csFill(CS_SCR[type][1],type)}],()=>{setMode('human');csDraw();},1500,true);});}
+function csStock(pi){const d=DB(),l=pi.lid?d.listings.find(x=>x.id===pi.lid):null,o=(d.orders||[]).filter(x=>x.it&&(pi.lid?x.it.lid===pi.lid:x.it.pi===pi.id)&&x.st!=='cancel').sort((a,b)=>b.ts-a.ts)[0];
+  const sold=(l&&l.st==='已售出')||(o&&o.st!=='unpaid'),lock=o&&o.st==='unpaid',n=sold||lock?0:1;
+  const msg=sold?`這件 ${esc(pi.b)} 已經售出囉 🙏 要我幫你留意同款嗎？`:lock?'這件目前有其他買家下單、付款中（鎖單），如果付款逾時會重新開放購買。':`您好！這款 ${esc(pi.b)} ${esc(pi.t)} 目前<b>現貨 1 件</b>，${pi.authed?'已通過平台鑑定、商品在平台倉，由平台出貨，今天下單最快明天出貨':'為不需鑑定商品，下單後賣家 48 小時內寄出'}。需要幫你什麼嗎？`;
+  return {msg,cite:`商品庫存・即時｜${pi.lid||'商品 #'+pi.id}・現貨 ${n}・${pi.authed?'鑑定通過 '+(pi.cert||''):'不需鑑定'}`};}
 function csRoute(t){const C=V.cs,o=C.order;
+  if(C.pinfo&&/現貨|庫存|有貨|還有嗎|還在嗎|賣掉了嗎|賣出了嗎/.test(t)&&!CS_HI.some(k=>t.includes(k))){const s=csStock(C.pinfo);return csBot([{f:'ai',x:s.msg,cite:s.cite}]);}
+  if(/便宜|折扣|算少|算.{0,4}便宜|殺價|保留|留給我|先留/.test(t)&&!CS_HI.some(k=>t.includes(k)))return csBot([{f:'ai',x:'了解！價格和保留這部分我幫你轉給專人客服，請稍等一下～'}],()=>csTransfer('gen'));
   const wan=Math.max(0,...[...t.matchAll(/(\d+(?:\.\d+)?)\s*萬/g)].map(x=>+x[1]));
   if(CS_HI.some(k=>t.includes(k)))return csTransfer('hi');
   if(CS_OS.some(k=>t.includes(k)))return csTransfer('os');
@@ -1672,12 +1678,12 @@ function A(a,b,c){const d=DB();
   case 'dosearch':V.qd=V.q.trim();if(V.qd)ev('搜尋',V.qd);return draw(true);
   case 'hot':V.q=V.qd=b;ev('搜尋',b);return draw(true);case 'research':V.q=V.qd='';draw(true);const n=$('#qIn');if(n)n.focus();return;
   case 'gi':{const p=PRODS[+R.p.id];V.gi=(V.gi+ +b+p.pics)%p.pics;return draw();}
-  case 'chatto':case 'cspro':{const p=PRODS[+b]||PRODS[0];V.sheet=null;const C=csNew(null,R.v);C.view='chat';C.prod=p.id;C.msgs.push({f:'sys',x:`詢問商品：${esc(p.b)} ${esc(p.t)}`},{f:'ai',x:`嗨，我是 GOGOSELL 客服 👋 關於「${esc(p.t)}」想了解什麼？成色、鑑定、運費、議價都可以直接問我；需要真人請按「轉真人客服」。`});V.csNext=C;if(typeof ev==='function')ev('聯繫客服',String(p.id));return nav('cs');}
+  case 'chatto':case 'cspro':{const p=PRODS[+b]||PRODS[0];V.sheet=null;const C=csNew(null,R.v);C.view='chat';C.prod=p.id;C.pinfo={id:p.id,b:p.b,t:p.t,p:p.p,lid:p.lid||'',k:p.k,c:p.c,authed:!!p.authed,cert:p.cert||'',seller:p.seller||''};C.msgs.push({f:'sys',x:`詢問商品：${esc(p.b)} ${esc(p.t)}`},{f:'ai',x:`嗨，我是 GOGOSELL 客服 👋 關於「${esc(p.t)}」想了解什麼？成色、鑑定、運費、議價都可以直接問我；需要真人請按「轉真人客服」。`});V.csNext=C;if(typeof ev==='function')ev('聯繫客服',String(p.id));return nav('cs');}
   case 'chatbuyer':return ptoast('原型：聯絡買家走同一套聊聊（含導外攔截）');
   case 'checkout':{const p=PRODS[+b];if(own(p))return ptoast('這是你自己賣場的商品');V.sheet=null;V.ck={mode:p.authed?'authed':'assure',ship:'home',store:'7-ELEVEN 信義門市（示範）',pay:'信用卡（綠界）',terms:false,err:''};return nav('checkout',{pi:+b,of:c||''});}
   case 'ck':{const C=V.ck;C.err='';if(b==='terms'){C.terms=!C.terms;return draw();}if(b==='store'){const L=['7-ELEVEN 信義門市（示範）','7-11 台中市政門市','全家 松仁門市'];C.store=L[(L.indexOf(C.store)+1)%L.length];return draw();}C[b]=c;return draw();}
   case 'mkorder':{if(true){const {pi,of}=R.p,p=PRODS[+pi],C=V.ck,O=of?d.offers.find(x=>x.id===of):null,mode=p.authed?'authed':C.mode;
-    if(mode==='direct'&&!C.terms){C.err='請先同意出貨與開箱錄影條款';return draw();}
+    if(!C.terms){C.err='請先勾選「出貨與開箱錄影條款」才能送出訂單';return draw();}
     const id='OD'+String(Date.now()).slice(-8);
     dbMut(D=>{D.orders.unshift(mkOrd(id,{it:itOf(+pi),price:O?O.price:p.p,mode,buyer:ME_NAME,seller:p.seller,ship:C.ship,pay:C.pay,ts:Date.now(),src:'app',offer:!!O}));if(O){const x=D.offers.find(z=>z.id===O.id);x.st='已成交';}if(p.lid){const l=D.listings.find(z=>z.id===p.lid);if(l){l.st='已售出';(l.log=l.log||[]).push([Date.now(),'已售出（買家下單 '+id+'）',BUY()]);}}});
     U.cart=U.cart.filter(x=>x!==+pi);saveU();busLog('→',`建立訂單 ${id}（${MODE_N[mode]}）`);
